@@ -1,0 +1,30 @@
+# ROS 2 build artifacts
+build/
+install/
+log/
+
+# Python generated files
+__pycache__/
+*.pyc
+
+# Editor and temporary files
+*.swp
+*.swo
+*~
+
+# Generated robot descriptions
+*.urdf
+# Python
+__pycache__/
+*.pyc
+
+# ROS 2 runtime files
+*.bag
+*.db3
+*.mcap
+
+# Editor and OS files
+.vscode/
+.idea/
+.DS_Store
+*.bak

@@ -1,0 +1,163 @@
+
+from pathlib import Path
+import subprocess
+
+from ament_index_python.packages import (
+    get_package_prefix,
+    get_package_share_directory,
+)
+
+from launch import LaunchDescription
+from launch.actions import (
+    IncludeLaunchDescription,
+    RegisterEventHandler,
+    TimerAction,
+)
+from launch.event_handlers import OnProcessExit
+from launch.launch_description_sources import PythonLaunchDescriptionSource
+from launch.substitutions import Command
+
+from launch_ros.actions import Node
+from launch_ros.parameter_descriptions import ParameterValue
+
+
+def generate_launch_description():
+
+    package_name = 'panda_custom_controllers'
+
+    package_share = Path(
+        get_package_share_directory(package_name)
+    )
+
+    ros_gz_share = Path(
+        get_package_share_directory('ros_gz_sim')
+    )
+
+    xacro_file = (
+        package_share / 'description' /
+        'panda_effort_test.urdf.xacro'
+    )
+
+    controllers_file = (
+        package_share / 'config' /
+        'panda_effort_controllers.yaml'
+    )
+
+    # Locate the Gazebo empty world.
+    gz_prefix = Path(get_package_prefix('gz_sim_vendor'))
+
+    world_candidates = list(
+        gz_prefix.glob(
+            'opt/gz_sim_vendor/share/gz/gz-sim*/worlds/empty.sdf'
+        )
+    )
+
+    if not world_candidates:
+        raise RuntimeError(
+            'Could not locate Gazebo empty.sdf'
+        )
+
+    world_file = world_candidates[0]
+
+    # Process Xacro directly.
+    robot_description = ParameterValue(
+        Command([
+            'xacro ',
+            str(xacro_file),
+            ' controllers_file:=',
+            str(controllers_file),
+        ]),
+        value_type=str,
+    )
+
+    gazebo = IncludeLaunchDescription(
+        PythonLaunchDescriptionSource(
+            str(ros_gz_share / 'launch/gz_sim.launch.py')
+        ),
+        launch_arguments={
+            'gz_args': f'-r -v 3 {world_file}'
+        }.items(),
+    )
+
+    clock_bridge = Node(
+        package='ros_gz_bridge',
+        executable='parameter_bridge',
+        arguments=[
+            '/clock@rosgraph_msgs/msg/Clock[gz.msgs.Clock'
+        ],
+        output='screen',
+    )
+
+    robot_state_publisher = Node(
+        package='robot_state_publisher',
+        executable='robot_state_publisher',
+        parameters=[{
+            'robot_description': robot_description,
+            'use_sim_time': True,
+        }],
+        output='screen',
+    )
+
+    spawn_robot = Node(
+        package='ros_gz_sim',
+        executable='create',
+        arguments=[
+            '-topic', 'robot_description',
+            '-name', 'panda',
+            '-z', '0.0',
+        ],
+        output='screen',
+    )
+
+    joint_state_spawner = Node(
+        package='controller_manager',
+        executable='spawner',
+        arguments=[
+            'joint_state_broadcaster',
+            '--controller-manager',
+            '/controller_manager',
+        ],
+        output='screen',
+    )
+
+    effort_controller_spawner = Node(
+        package='controller_manager',
+        executable='spawner',
+        arguments=[
+            'panda_effort_controller',
+            '--controller-manager',
+            '/controller_manager',
+        ],
+        output='screen',
+    )
+
+    start_joint_state_spawner = RegisterEventHandler(
+        OnProcessExit(
+            target_action=spawn_robot,
+            on_exit=[joint_state_spawner],
+        )
+    )
+
+    start_effort_controller_spawner = RegisterEventHandler(
+        OnProcessExit(
+            target_action=joint_state_spawner,
+            on_exit=[effort_controller_spawner],
+        )
+    )
+
+    return LaunchDescription([
+        gazebo,
+        clock_bridge,
+        robot_state_publisher,
+
+        TimerAction(
+            period=5.0,
+            actions=[
+                spawn_robot,
+            ],
+        ),
+
+        start_joint_state_spawner,
+        start_effort_controller_spawner,
+    ])
+

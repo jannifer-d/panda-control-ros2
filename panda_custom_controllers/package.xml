@@ -1,0 +1,41 @@
+<?xml version="1.0"?>
+<package format="3">
+  <name>panda_custom_controllers</name>
+  <version>0.1.0</version>
+  <description>
+    Custom effort controllers for the Franka Panda robot
+    in ROS 2 Jazzy and Gazebo Harmonic.
+  </description>
+
+  <maintainer email="janniferraj2829@gmail.com">
+    Jannifer Durairajan
+  </maintainer>
+
+  <license>Apache-2.0</license>
+
+  <buildtool_depend>ament_cmake</buildtool_depend>
+
+  <depend>rclcpp</depend>
+  <depend>controller_interface</depend>
+  <depend>hardware_interface</depend>
+  <depend>pluginlib</depend>
+
+  <exec_depend>ament_index_python</exec_depend>
+  <exec_depend>controller_manager</exec_depend>
+  <exec_depend>joint_state_broadcaster</exec_depend>
+  <exec_depend>robot_state_publisher</exec_depend>
+  <exec_depend>xacro</exec_depend>
+  <exec_depend>launch</exec_depend>
+  <exec_depend>launch_ros</exec_depend>
+  <exec_depend>ros_gz_sim</exec_depend>
+  <exec_depend>ros_gz_bridge</exec_depend>
+  <exec_depend>rosgraph_msgs</exec_depend>
+  <exec_depend>gz_ros2_control</exec_depend>
+  <exec_depend>moveit_resources_panda_description</exec_depend>
+
+  <export>
+    <build_type>ament_cmake</build_type>
+    <controller_interface plugin="${prefix}/panda_custom_controllers.xml"/>
+  </export>
+</package>
+

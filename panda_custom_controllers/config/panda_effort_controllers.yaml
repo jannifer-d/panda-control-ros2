@@ -1,0 +1,10 @@
+controller_manager:
+  ros__parameters:
+    update_rate: 1000
+    enforce_command_limits: true
+
+    joint_state_broadcaster:
+      type: joint_state_broadcaster/JointStateBroadcaster
+
+    panda_effort_controller:
+      type: panda_custom_controllers/PandaEffortController

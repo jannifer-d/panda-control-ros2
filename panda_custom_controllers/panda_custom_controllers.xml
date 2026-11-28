@@ -1,0 +1,11 @@
+
+<library path="panda_effort_controller">
+  <class
+    name="panda_custom_controllers/PandaEffortController"
+    type="panda_custom_controllers::PandaEffortController"
+    base_class_type="controller_interface::ControllerInterface">
+    <description>
+      Custom PD effort controller for the Franka Panda robot.
+    </description>
+  </class>
+</library>

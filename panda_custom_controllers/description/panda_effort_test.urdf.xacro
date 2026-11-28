@@ -1,0 +1,94 @@
+<?xml version="1.0"?>
+<robot name="panda" xmlns:xacro="http://www.ros.org/wiki/xacro">
+
+  <!-- Reuse the installed Panda robot description -->
+  <xacro:include filename="$(find moveit_resources_panda_description)/urdf/panda.urdf.xacro"/>
+  <xacro:arg name="controllers_file" default=""/>
+  <!-- Gazebo Harmonic hardware interface: seven arm joints -->
+  <ros2_control name="PandaGazeboSystem" type="system">
+    <hardware>
+      <plugin>gz_ros2_control/GazeboSimSystem</plugin>
+    </hardware>
+
+    <joint name="panda_joint1">
+      <command_interface name="effort">
+        <param name="min">-87</param>
+        <param name="max">87</param>
+      </command_interface>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+
+    <joint name="panda_joint2">
+      <command_interface name="effort">
+        <param name="min">-87</param>
+        <param name="max">87</param>
+      </command_interface>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+
+    <joint name="panda_joint3">
+      <command_interface name="effort">
+        <param name="min">-87</param>
+        <param name="max">87</param>
+      </command_interface>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+
+    <joint name="panda_joint4">
+      <command_interface name="effort">
+        <param name="min">-87</param>
+        <param name="max">87</param>
+      </command_interface>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+
+    <joint name="panda_joint5">
+      <command_interface name="effort">
+        <param name="min">-12</param>
+        <param name="max">12</param>
+      </command_interface>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+
+    <joint name="panda_joint6">
+      <command_interface name="effort">
+        <param name="min">-12</param>
+        <param name="max">12</param>
+      </command_interface>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+
+    <joint name="panda_joint7">
+      <command_interface name="effort">
+        <param name="min">-12</param>
+        <param name="max">12</param>
+      </command_interface>
+      <state_interface name="position"/>
+      <state_interface name="velocity"/>
+      <state_interface name="effort"/>
+    </joint>
+
+  </ros2_control>
+
+
+  <!-- Gazebo Harmonic ROS 2 control plugin -->
+  <gazebo>
+    <plugin filename="gz_ros2_control-system"
+            name="gz_ros2_control::GazeboSimROS2ControlPlugin">
+          <parameters>$(arg controllers_file)</parameters>
+     </plugin>
+  </gazebo>
+
+</robot>

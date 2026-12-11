@@ -1,5 +1,4 @@
-
-<library path="panda_effort_controller">
+<library path="panda_custom_controllers">
   <class
     name="panda_custom_controllers/PandaEffortController"
     type="panda_custom_controllers::PandaEffortController"

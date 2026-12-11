@@ -121,16 +121,16 @@ def generate_launch_description():
     )
 
     effort_controller_spawner = Node(
-        package='controller_manager',
-        executable='spawner',
-        arguments=[
-            'panda_effort_controller',
-            '--controller-manager',
-            '/controller_manager',
-        ],
-        output='screen',
-    )
-
+    package='controller_manager',
+    executable='spawner',
+    arguments=[
+        'panda_effort_controller',
+        '--controller-manager', '/controller_manager',
+        '--controller-manager-timeout', '120',
+        '--inactive',
+    ],
+    output='screen',
+)
     start_joint_state_spawner = RegisterEventHandler(
         OnProcessExit(
             target_action=spawn_robot,

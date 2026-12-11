@@ -31,6 +31,7 @@
   <exec_depend>ros_gz_bridge</exec_depend>
   <exec_depend>rosgraph_msgs</exec_depend>
   <exec_depend>gz_ros2_control</exec_depend>
+  <exec_depend>gz_sim_vendor</exec_depend>
   <exec_depend>moveit_resources_panda_description</exec_depend>
 
   <export>

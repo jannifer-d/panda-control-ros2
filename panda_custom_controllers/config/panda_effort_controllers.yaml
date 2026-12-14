@@ -8,3 +8,7 @@ controller_manager:
 
     panda_effort_controller:
       type: panda_custom_controllers/PandaEffortController
+
+panda_effort_controller:
+  ros__parameters:
+    zero_torque_mode: true

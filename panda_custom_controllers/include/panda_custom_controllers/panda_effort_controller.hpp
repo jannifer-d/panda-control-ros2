@@ -47,6 +47,8 @@ private:
 
   std::array<double, 7> desired_positions_{};
 
+  bool zero_torque_mode_{true};
+
   double kp_{20.0};
   double kd_{2.0};
 };

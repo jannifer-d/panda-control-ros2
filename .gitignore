@@ -28,3 +28,10 @@ __pycache__/
 .idea/
 .DS_Store
 *.bak
+
+# Generated experimental data
+/experiments/
+
+# Python cache files
+__pycache__/
+*.pyc

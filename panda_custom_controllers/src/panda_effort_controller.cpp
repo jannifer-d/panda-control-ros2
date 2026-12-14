@@ -26,6 +26,8 @@ PandaEffortController::on_init()
 
   desired_positions_.fill(0.0);
 
+  auto_declare<bool>("zero_torque_mode", true);
+
   return controller_interface::CallbackReturn::SUCCESS;
 }
 
@@ -68,9 +70,13 @@ controller_interface::CallbackReturn
 PandaEffortController::on_configure(
   const rclcpp_lifecycle::State &)
 {
+  zero_torque_mode_ =
+    get_node()->get_parameter("zero_torque_mode").as_bool();
+
   RCLCPP_INFO(
     get_node()->get_logger(),
-    "Panda effort controller configured");
+    "Panda effort controller configured. Zero torque mode: %s",
+    zero_torque_mode_ ? "enabled" : "disabled");
 
   return controller_interface::CallbackReturn::SUCCESS;
 }
@@ -153,12 +159,16 @@ PandaEffortController::update(
     const double error =
       desired_positions_[i] - position;
 
-    double effort =
-      kp_ * error - kd_ * velocity;
+    double effort = 0.0;
 
-    effort = std::clamp(effort, -5.0, 5.0);
+    if (!zero_torque_mode_) {
+      effort = kp_ * error - kd_ * velocity;
+      effort = std::clamp(effort, -5.0, 5.0);
+    }
 
-    command_interfaces_[i].set_value(effort);
+    if (!command_interfaces_[i].set_value(effort)) {
+      return controller_interface::return_type::ERROR;
+    }
   }
 
   return controller_interface::return_type::OK;

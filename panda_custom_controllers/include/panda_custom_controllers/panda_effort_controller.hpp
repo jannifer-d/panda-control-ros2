@@ -3,6 +3,8 @@
 #define PANDA_CUSTOM_CONTROLLERS__PANDA_EFFORT_CONTROLLER_HPP_
 
 #include <array>
+#include <cstdint>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -46,6 +48,26 @@ private:
   std::vector<std::string> joint_names_;
 
   std::array<double, 7> desired_positions_{};
+
+  // Controller timing statistics
+  std::uint64_t update_count_{0};
+  std::uint64_t valid_period_count_{0};
+  std::uint64_t zero_period_count_{0};
+  std::uint64_t negative_period_count_{0};
+
+  double nominal_period_s_{0.001};
+
+  double min_period_s_{
+    std::numeric_limits<double>::infinity()};
+
+  double max_period_s_{0.0};
+  double mean_period_s_{0.0};
+  double period_m2_{0.0};
+  double max_abs_jitter_s_{0.0};
+
+  void reset_timing_statistics();
+  void record_timing(double dt);
+  void report_timing_statistics();
 
   bool zero_torque_mode_{true};
 

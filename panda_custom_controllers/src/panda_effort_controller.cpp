@@ -11,6 +11,126 @@
 namespace panda_custom_controllers
 {
 
+void PandaEffortController::reset_timing_statistics()
+{
+  update_count_ = 0;
+  valid_period_count_ = 0;
+  zero_period_count_ = 0;
+  negative_period_count_ = 0;
+
+  min_period_s_ =
+    std::numeric_limits<double>::infinity();
+
+  max_period_s_ = 0.0;
+  mean_period_s_ = 0.0;
+  period_m2_ = 0.0;
+  max_abs_jitter_s_ = 0.0;
+}
+
+void PandaEffortController::record_timing(double dt)
+{
+  ++update_count_;
+
+  if (dt == 0.0) {
+    ++zero_period_count_;
+    return;
+  }
+
+  if (dt < 0.0) {
+    ++negative_period_count_;
+    return;
+  }
+
+  ++valid_period_count_;
+
+  min_period_s_ = std::min(min_period_s_, dt);
+  max_period_s_ = std::max(max_period_s_, dt);
+
+  // Welford's online mean and variance
+  const double delta = dt - mean_period_s_;
+
+  mean_period_s_ +=
+    delta / static_cast<double>(valid_period_count_);
+
+  const double delta2 = dt - mean_period_s_;
+
+  period_m2_ += delta * delta2;
+
+  max_abs_jitter_s_ = std::max(
+    max_abs_jitter_s_,
+    std::abs(dt - nominal_period_s_));
+}
+
+void PandaEffortController::report_timing_statistics()
+{
+  const auto logger = get_node()->get_logger();
+
+  RCLCPP_INFO(logger, "===== CONTROLLER TIMING =====");
+
+  RCLCPP_INFO(
+    logger, "Total updates: %llu",
+    static_cast<unsigned long long>(update_count_));
+
+  RCLCPP_INFO(
+    logger, "Valid positive periods: %llu",
+    static_cast<unsigned long long>(valid_period_count_));
+
+  RCLCPP_INFO(
+    logger, "Zero periods: %llu",
+    static_cast<unsigned long long>(zero_period_count_));
+
+  RCLCPP_INFO(
+    logger, "Negative periods: %llu",
+    static_cast<unsigned long long>(negative_period_count_));
+
+  if (valid_period_count_ == 0) {
+    RCLCPP_WARN(logger, "No positive periods recorded");
+    return;
+  }
+
+  const double variance = std::max(
+    0.0,
+    period_m2_ /
+    static_cast<double>(valid_period_count_));
+
+  const double stddev = std::sqrt(variance);
+
+  RCLCPP_INFO(
+    logger, "Nominal period: %.6f ms",
+    nominal_period_s_ * 1000.0);
+
+  RCLCPP_INFO(
+    logger, "Minimum period: %.6f ms",
+    min_period_s_ * 1000.0);
+
+  RCLCPP_INFO(
+    logger, "Maximum period: %.6f ms",
+    max_period_s_ * 1000.0);
+
+  RCLCPP_INFO(
+    logger, "Mean positive period: %.6f ms",
+    mean_period_s_ * 1000.0);
+
+  RCLCPP_INFO(
+    logger, "Period standard deviation: %.6f ms",
+    stddev * 1000.0);
+
+  RCLCPP_INFO(
+    logger, "Positive-period frequency: %.3f Hz",
+    1.0 / mean_period_s_);
+
+  RCLCPP_INFO(
+    logger, "Maximum absolute positive-period jitter: %.6f ms",
+    max_abs_jitter_s_ * 1000.0);
+
+  RCLCPP_INFO(
+    logger, "Accumulated positive period: %.6f s",
+    mean_period_s_ *
+    static_cast<double>(valid_period_count_));
+
+  RCLCPP_INFO(logger, "=============================");
+}
+
 controller_interface::CallbackReturn
 PandaEffortController::on_init()
 {
@@ -95,12 +215,45 @@ PandaEffortController::on_activate(
     return controller_interface::CallbackReturn::ERROR;
   }
 
+  // Verify joint state and command interface ordering.
+  for (std::size_t i = 0; i < joint_names_.size(); ++i) {
+
+    const auto expected_position =
+      joint_names_[i] + "/position";
+
+    const auto expected_velocity =
+      joint_names_[i] + "/velocity";
+
+    const auto expected_effort =
+      joint_names_[i] + "/effort";
+
+    if (
+      state_interfaces_[2 * i].get_name() != expected_position ||
+      state_interfaces_[2 * i + 1].get_name() != expected_velocity ||
+      command_interfaces_[i].get_name() != expected_effort)
+    {
+      RCLCPP_ERROR(
+        get_node()->get_logger(),
+        "Interface ordering mismatch for joint %s",
+        joint_names_[i].c_str());
+
+      return controller_interface::CallbackReturn::ERROR;
+    }
+  }
+
+  RCLCPP_INFO(
+    get_node()->get_logger(),
+    "All seven joint interface mappings verified");
+
+  reset_timing_statistics();
+
   // Capture the current joint positions as initial targets.
   for (std::size_t i = 0; i < 7; ++i) {
-    const double position =
-      state_interfaces_[2 * i].get_value();
+    const auto position =
+      state_interfaces_[2 * i].get_optional<double>();
 
-    if (!std::isfinite(position)) {
+    if (!position.has_value() ||
+        !std::isfinite(*position)) {
       RCLCPP_ERROR(
         get_node()->get_logger(),
         "Invalid initial joint position");
@@ -108,7 +261,7 @@ PandaEffortController::on_activate(
       return controller_interface::CallbackReturn::ERROR;
     }
 
-    desired_positions_[i] = position;
+    desired_positions_[i] = *position;
   }
 
   RCLCPP_INFO(
@@ -122,8 +275,22 @@ controller_interface::CallbackReturn
 PandaEffortController::on_deactivate(
   const rclcpp_lifecycle::State &)
 {
+  bool commands_cleared = true;
+
   for (auto & interface : command_interfaces_) {
-    interface.set_value(0.0);
+    if (!interface.set_value(0.0)) {
+      commands_cleared = false;
+    }
+  }
+
+  report_timing_statistics();
+
+  if (!commands_cleared) {
+    RCLCPP_ERROR(
+      get_node()->get_logger(),
+      "Failed to clear one or more torque commands");
+
+    return controller_interface::CallbackReturn::ERROR;
   }
 
   RCLCPP_INFO(
@@ -136,8 +303,10 @@ PandaEffortController::on_deactivate(
 controller_interface::return_type
 PandaEffortController::update(
   const rclcpp::Time &,
-  const rclcpp::Duration &)
+  const rclcpp::Duration & period)
 {
+  record_timing(period.seconds());
+
   if (state_interfaces_.size() != 14 ||
       command_interfaces_.size() != 7)
   {
@@ -146,23 +315,26 @@ PandaEffortController::update(
 
   for (std::size_t i = 0; i < 7; ++i) {
 
-    const double position =
-      state_interfaces_[2 * i].get_value();
+    const auto position =
+      state_interfaces_[2 * i].get_optional<double>();
 
-    const double velocity =
-      state_interfaces_[2 * i + 1].get_value();
+    const auto velocity =
+      state_interfaces_[2 * i + 1].get_optional<double>();
 
-    if (!std::isfinite(position) || !std::isfinite(velocity)) {
+    if (!position.has_value() ||
+        !velocity.has_value() ||
+        !std::isfinite(*position) ||
+        !std::isfinite(*velocity)) {
       return controller_interface::return_type::ERROR;
     }
 
     const double error =
-      desired_positions_[i] - position;
+      desired_positions_[i] - *position;
 
     double effort = 0.0;
 
     if (!zero_torque_mode_) {
-      effort = kp_ * error - kd_ * velocity;
+      effort = kp_ * error - kd_ * (*velocity);
       effort = std::clamp(effort, -5.0, 5.0);
     }
 

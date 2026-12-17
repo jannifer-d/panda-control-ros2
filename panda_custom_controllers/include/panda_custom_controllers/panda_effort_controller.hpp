@@ -5,12 +5,15 @@
 #include <array>
 #include <cstdint>
 #include <limits>
+#include <memory>
 #include <string>
 #include <vector>
 
 #include "controller_interface/controller_interface.hpp"
 #include "rclcpp/rclcpp.hpp"
 #include "rclcpp_lifecycle/state.hpp"
+#include "realtime_tools/realtime_publisher.hpp"
+#include "panda_custom_controllers/msg/controller_debug.hpp"
 
 namespace panda_custom_controllers
 {
@@ -68,6 +71,23 @@ private:
   void reset_timing_statistics();
   void record_timing(double dt);
   void report_timing_statistics();
+
+  // Real-time controller telemetry
+  using DebugMessage =
+    panda_custom_controllers::msg::ControllerDebug;
+
+  std::unique_ptr<
+    realtime_tools::RealtimePublisher<DebugMessage>>
+    debug_publisher_;
+
+  DebugMessage debug_message_{};
+
+  bool debug_enabled_{true};
+
+  std::int64_t debug_publish_every_n_updates_{10};
+
+  std::uint64_t debug_publish_count_{0};
+  std::uint64_t debug_drop_count_{0};
 
   bool zero_torque_mode_{true};
 

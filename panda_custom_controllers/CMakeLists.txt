@@ -11,21 +11,47 @@ find_package(rclcpp REQUIRED)
 find_package(controller_interface REQUIRED)
 find_package(hardware_interface REQUIRED)
 find_package(pluginlib REQUIRED)
+find_package(realtime_tools REQUIRED)
+find_package(builtin_interfaces REQUIRED)
+find_package(rosidl_default_generators REQUIRED)
 
-add_library(${PROJECT_NAME} SHARED
+rosidl_generate_interfaces(${PROJECT_NAME}
+  "msg/ControllerDebug.msg"
+  DEPENDENCIES builtin_interfaces
+)
+
+add_library(panda_controller_plugin SHARED
   src/panda_effort_controller.cpp
 )
 
-target_compile_features(${PROJECT_NAME} PUBLIC cxx_std_17)
-target_include_directories(${PROJECT_NAME} PUBLIC
+target_compile_features(panda_controller_plugin PUBLIC cxx_std_17)
+target_include_directories(panda_controller_plugin PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:include>
 )
-ament_target_dependencies(${PROJECT_NAME}
+ament_target_dependencies(panda_controller_plugin
   rclcpp
   controller_interface
   hardware_interface
   pluginlib
+  realtime_tools
+  builtin_interfaces
+)
+
+rosidl_get_typesupport_target(
+  cpp_typesupport_target
+  ${PROJECT_NAME}
+  "rosidl_typesupport_cpp"
+)
+
+target_link_libraries(
+  panda_controller_plugin
+  "${cpp_typesupport_target}"
+)
+
+set_target_properties(
+  panda_controller_plugin
+  PROPERTIES OUTPUT_NAME "${PROJECT_NAME}"
 )
 
 pluginlib_export_plugin_description_file(
@@ -34,7 +60,7 @@ pluginlib_export_plugin_description_file(
 )
 
 install(
-  TARGETS ${PROJECT_NAME}
+  TARGETS panda_controller_plugin
   LIBRARY DESTINATION lib
 )
 
@@ -60,7 +86,11 @@ ament_export_dependencies(
   controller_interface
   hardware_interface
   pluginlib
+  realtime_tools
+  builtin_interfaces
 )
+
+ament_export_dependencies(rosidl_default_runtime)
 
 ament_package()
 

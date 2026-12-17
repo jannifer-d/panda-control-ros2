@@ -148,6 +148,11 @@ PandaEffortController::on_init()
 
   auto_declare<bool>("zero_torque_mode", true);
 
+  auto_declare<bool>("debug_enabled", true);
+
+  auto_declare<std::int64_t>(
+    "debug_publish_every_n_updates", 10);
+
   return controller_interface::CallbackReturn::SUCCESS;
 }
 
@@ -192,6 +197,35 @@ PandaEffortController::on_configure(
 {
   zero_torque_mode_ =
     get_node()->get_parameter("zero_torque_mode").as_bool();
+
+  debug_enabled_ =
+    get_node()->get_parameter("debug_enabled").as_bool();
+
+  debug_publish_every_n_updates_ =
+    get_node()->get_parameter(
+      "debug_publish_every_n_updates").as_int();
+
+  if (debug_publish_every_n_updates_ < 1) {
+    RCLCPP_ERROR(
+      get_node()->get_logger(),
+      "Debug publishing interval must be at least one update");
+
+    return controller_interface::CallbackReturn::ERROR;
+  }
+
+  debug_publisher_.reset();
+
+  if (debug_enabled_) {
+    debug_publisher_ = std::make_unique<
+      realtime_tools::RealtimePublisher<DebugMessage>>(
+        get_node(),
+        "~/debug",
+        rclcpp::QoS(10).best_effort());
+
+    RCLCPP_INFO(
+      get_node()->get_logger(),
+      "Real-time debug publisher initialized");
+  }
 
   RCLCPP_INFO(
     get_node()->get_logger(),
@@ -247,6 +281,9 @@ PandaEffortController::on_activate(
 
   reset_timing_statistics();
 
+  debug_publish_count_ = 0;
+  debug_drop_count_ = 0;
+
   // Capture the current joint positions as initial targets.
   for (std::size_t i = 0; i < 7; ++i) {
     const auto position =
@@ -285,6 +322,26 @@ PandaEffortController::on_deactivate(
 
   report_timing_statistics();
 
+  RCLCPP_INFO(
+    get_node()->get_logger(),
+    "===== DEBUG TELEMETRY =====");
+
+  RCLCPP_INFO(
+    get_node()->get_logger(),
+    "Accepted publish requests: %llu",
+    static_cast<unsigned long long>(
+      debug_publish_count_));
+
+  RCLCPP_INFO(
+    get_node()->get_logger(),
+    "Skipped publish requests: %llu",
+    static_cast<unsigned long long>(
+      debug_drop_count_));
+
+  RCLCPP_INFO(
+    get_node()->get_logger(),
+    "===========================");
+
   if (!commands_cleared) {
     RCLCPP_ERROR(
       get_node()->get_logger(),
@@ -302,16 +359,25 @@ PandaEffortController::on_deactivate(
 
 controller_interface::return_type
 PandaEffortController::update(
-  const rclcpp::Time &,
+  const rclcpp::Time & time,
   const rclcpp::Duration & period)
 {
-  record_timing(period.seconds());
+  const double dt = period.seconds();
+
+  record_timing(dt);
 
   if (state_interfaces_.size() != 14 ||
       command_interfaces_.size() != 7)
   {
     return controller_interface::return_type::ERROR;
   }
+
+  const bool publish_debug =
+    debug_enabled_ &&
+    debug_publisher_ &&
+    (update_count_ %
+      static_cast<std::uint64_t>(
+        debug_publish_every_n_updates_) == 0);
 
   for (std::size_t i = 0; i < 7; ++i) {
 
@@ -324,7 +390,8 @@ PandaEffortController::update(
     if (!position.has_value() ||
         !velocity.has_value() ||
         !std::isfinite(*position) ||
-        !std::isfinite(*velocity)) {
+        !std::isfinite(*velocity))
+    {
       return controller_interface::return_type::ERROR;
     }
 
@@ -340,6 +407,36 @@ PandaEffortController::update(
 
     if (!command_interfaces_[i].set_value(effort)) {
       return controller_interface::return_type::ERROR;
+    }
+
+    if (publish_debug) {
+      debug_message_.q[i] = *position;
+      debug_message_.dq[i] = *velocity;
+
+      debug_message_.q_ref[i] =
+        desired_positions_[i];
+
+      debug_message_.dq_ref[i] = 0.0;
+
+      debug_message_.position_error[i] = error;
+
+      debug_message_.tau_cmd[i] = effort;
+    }
+  }
+
+  if (publish_debug) {
+
+    debug_message_.stamp = time;
+    debug_message_.update_index = update_count_;
+    debug_message_.dt = dt;
+
+    debug_message_.zero_torque_mode =
+      zero_torque_mode_;
+
+    if (debug_publisher_->try_publish(debug_message_)) {
+      ++debug_publish_count_;
+    } else {
+      ++debug_drop_count_;
     }
   }
 

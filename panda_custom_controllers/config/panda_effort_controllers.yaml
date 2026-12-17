@@ -11,4 +11,9 @@ controller_manager:
 
 panda_effort_controller:
   ros__parameters:
+
     zero_torque_mode: true
+
+    debug_enabled: true
+
+    debug_publish_every_n_updates: 10
